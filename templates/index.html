@@ -143,14 +143,14 @@
           <div class="range" role="group" aria-label="Days left">
             <span class="muted small">នៅសល់ (ថ្ងៃ):</span>
             <input id="dmin" type="number" min="-9999" max="9999" placeholder="1" aria-label="Days left from">
-            <span>→</span>
+            <span>ទៅ</span>
             <input id="dmax" type="number" min="-9999" max="9999" placeholder="3" aria-label="Days left to">
             <button id="rangeClear" class="btn sm" type="button" hidden>✕</button>
             <b id="rangeInfo" class="rng-info"></b>
             <select id="utype" aria-label="User type"><option value="all">ប្រភេទអ្នកប្រើ · All</option><option value="paid_off">Paid off</option><option value="rental">Rental</option></select>
           </div>
           <div class="tools">
-            <button id="btnFill" class="btn sm" type="button" data-perm="fill_id" title="Apply one Username/ID to every plate with a Name"><svg class="ic"><use href="#i-user-round"/></svg>បំពេញ ID · Fill Username/ID</button>
+            <button id="btnFill" class="btn sm" type="button" data-perm="fill_id" title="Apply one Username/ID to every plate with a Name"><svg class="ic"><use href="#i-user-round"/></svg>បំពេញ ID </button>
             <div class="more" data-perm="expiry">
               <button id="btnMore" class="btn sm" type="button" aria-haspopup="true" aria-expanded="false">More ▾</button>
               <div id="moreMenu" class="menu" hidden>
@@ -162,7 +162,7 @@
 
         <section class="card tbl">
           <div class="scroll"><table>
-            <thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Select all"></th><th class="sortable" data-sort="user">USER / ID</th><th class="hide-sm sortable" data-sort="name">USER</th><th class="hide-sm sortable" data-sort="type">ប្រភេទ</th><th class="hide-sm sortable" data-sort="user_type">USER TYPE</th><th class="sortable" data-sort="plate">ស្លាកលេខ</th><th class="hide-sm sortable" data-sort="imei">IMEI</th><th class="hide-sm sortable" data-sort="expiry">ថ្ងៃផុតកំណត់</th><th class="sortable" data-sort="days">នៅសល់</th><th class="sortable" data-sort="state">ស្ថានភាព</th></tr></thead>
+            <thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Select all"></th><th class="sortable" data-sort="user">USER/ID</th><th class="hide-sm sortable" data-sort="name">USER</th><th class="hide-sm sortable" data-sort="type">ប្រភេទ</th><th class="hide-sm sortable" data-sort="user_type">USER TYPE</th><th class="sortable" data-sort="plate">ស្លាកលេខ</th><th class="hide-sm sortable" data-sort="imei">IMEI</th><th class="hide-sm sortable" data-sort="expiry">ថ្ងៃផុតកំណត់</th><th class="sortable" data-sort="days">នៅសល់</th><th class="sortable" data-sort="state">ស្ថានភាព</th></tr></thead>
             <tbody id="rows"></tbody></table>
             <div id="empty" class="empty" hidden><svg class="ic xl"><use href="#i-file-spreadsheet"/></svg><p id="emptyMsg"></p>
               <p class="muted small">Required columns (first sheet, header in row 1): <b>type, plate, imei, expiry_date, status, sent_at</b>. Optional: <b>user_type</b> (rental / paid_off, empty = paid_off), <b>user</b> (Name, e.g. WL112) and <b>userid</b> (Telegram Username/ID, can be filled in later on this page). Other columns are ignored. Browsing a new file ADDS its rows to the current list; a row whose IMEI already exists is skipped.</p>
@@ -176,10 +176,10 @@
               <button id="prev" class="btn sm icon" type="button" aria-label="Previous page"><svg class="ic"><use href="#i-chevron-left"/></svg></button><span id="pageNo"></span><button id="next" class="btn sm icon" type="button" aria-label="Next page"><svg class="ic"><use href="#i-chevron-right"/></svg></button></span></div>
         </section>
 
-        <details class="card tpl"><summary><svg class="ic"><use href="#i-file-text"/></svg>សារ (Message template)</summary>
+        <details class="card tpl"><summary><svg class="ic"><use href="#i-file-text"/></svg>សារគំរូ</summary>
           <p class="muted small">Sent under the table image. Placeholders: {user} {count} {expiry_date} {phone}</p>
           <textarea id="tpl" rows="5" maxlength="2000"></textarea></details>
-        <details class="card tpl"><summary><svg class="ic"><use href="#i-info"/></svg>កំណត់ត្រា (Activity log)</summary><pre id="log" aria-live="polite" tabindex="0"></pre></details>
+        <details class="card tpl"><summary><svg class="ic"><use href="#i-info"/></svg>កំណត់ត្រា</summary><pre id="log" aria-live="polite" tabindex="0"></pre></details>
       </div>
 
       <!-- ================= REPORT ================= -->
