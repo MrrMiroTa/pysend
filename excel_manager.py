@@ -13,10 +13,10 @@ SYNONYMS = {
     "user": "user userid username userorid useridorusername telegram telegramid telegramuser telegramusername chatid client clientid contact",
     "type": "type clienttype customertype category ប្រភេទ",
     "plate": "plate platenumber platenum plateno licenseplate licenceplate vehicle vehicleplate ស្លាកលេខ",
-    "imei": "imei imeino imeinumber deviceimei",
+    "imei": "imei imeino imeinumber deviceimei uid",
     "expiry_date": "expirydate expirationdate expiry expire expiredate expiration expdate enddate duedate ថ្ងៃផុតកំណត់",
     "status": "status", "sent_at": "sentat",
-    "name": "name devicename unitname vehiclename trackername gpsname ឈ្មោះ",
+    "name": "name devicename unitname vehiclename trackername gpsname creator ឈ្មោះ",
     "note": "note renewalnote",
     "user_type": "usertype rentaltype paymenttype contracttype",
 }
@@ -45,6 +45,12 @@ def _read(path):
         df = pd.read_excel(path, dtype=str, engine="openpyxl").fillna("")  # str keeps IMEI & Khmer intact
     found = [str(c).strip() for c in df.columns]
     keys = [_key(c) for c in found]
+    if "plate" not in keys and "name" in keys and "uid" in keys and "imei" not in keys:
+        # Layout "userid | type | user_type | Name | UID | expiration_date | Creator | ...":
+        # Name = plate number, UID = IMEI, Creator = the client's name (e.g. WL112)
+        found[keys.index("name")] = "plate"
+        keys[keys.index("name")] = "plate"
+        df.columns = found
     if "userid" in keys and "user" in keys and "name" not in keys:
         # Layout "userid | ... | user":  userid = Telegram Username/ID, user = the client's name (e.g. WL112)
         found[keys.index("user")] = "name"
