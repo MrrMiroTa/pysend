@@ -53,8 +53,36 @@
     const n = svgEl("text", { x: 21, y: 22.5, class: "dn" }); n.textContent = sum.toLocaleString();
     const l = svgEl("text", { x: 21, y: 27, class: "dl" }); l.textContent = tt("units");
     svg.append(n, l);
-    $("#legend").replaceChildren(...SEGS.map(([k, label]) => { const li = el("li"); li.append(el("i", "sw seg-" + k), el("span", "", label), el("b", "", (s[k] || 0).toLocaleString())); return li; }));
+    $("#legend").replaceChildren(...SEGS.map(([k, label]) => { const li = el("li", "go"); li.dataset.go = k; li.tabIndex = 0; li.setAttribute("role", "button");
+      li.append(el("i", "sw seg-" + k), el("span", "", label), el("b", "", (s[k] || 0).toLocaleString())); return li; }));
   }
+  // ---------- click a card / legend row / bar -> filter the table ----------
+  function goFilter(v, day) {
+    const r = document.querySelector(`input[name=f][value="${v}"]`); if (!r) return;
+    $("#dmin").value = $("#dmax").value = day === undefined ? "" : String(day);   // a bar = exactly that many days left
+    r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true }));
+    $("#q").closest(".toolbar").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
+  document.addEventListener("click", (ev) => { const g = ev.target.closest("[data-go]"); if (g) goFilter(g.dataset.go); });
+  document.addEventListener("keydown", (ev) => { if (ev.key !== "Enter" && ev.key !== " ") return; const g = ev.target.closest("[data-go]"); if (g) { ev.preventDefault(); goFilter(g.dataset.go); } });
+  // ---------- trend: units expiring in each of the next 30 days ----------
+  function drawTrend(s) {
+    const svg = $("#trend"), t = s.trend || [], max = Math.max(1, ...t), W = 300, H = 60, bw = W / Math.max(t.length, 1);
+    svg.replaceChildren();
+    t.forEach((n, d) => {
+      const h = n ? Math.max(2, (n / max) * (H - 6)) : 1;
+      const g = svgEl("g", { class: "tb go" + (n ? "" : " zero"), tabindex: n ? 0 : -1, role: "button" });
+      g.dataset.day = d;
+      const hit = svgEl("rect", { x: d * bw, y: 0, width: bw, height: H, fill: "transparent" });
+      const bar = svgEl("rect", { x: d * bw + 1, y: H - h, width: Math.max(bw - 2, 1), height: h, rx: 1.5, class: d <= s.due_max ? "t-due" : "t-app" });
+      const tip = svgEl("title"); tip.textContent = tt("{n} unit(s) expire in {d} day(s)", { n: n.toLocaleString(), d });
+      g.append(hit, bar, tip); svg.appendChild(g);
+    });
+    for (const d of [0, 7, 15, 29]) { const x = svgEl("text", { x: d === 0 ? 1 : d >= 29 ? W - 1 : d * bw + bw / 2, y: 74, class: "tl", "text-anchor": d === 0 ? "start" : d >= 29 ? "end" : "middle" }); x.textContent = d === 0 ? tt("today") : "+" + d; svg.appendChild(x); }
+  }
+  const dayGo = (ev) => { const g = ev.target.closest("#trend .tb"); if (g && !g.classList.contains("zero")) goFilter("all", g.dataset.day); };
+  $("#trend").addEventListener("click", dayGo);
+  $("#trend").addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); dayGo(ev); } });
   function renderStats(s) {
     stats = s;
     setNum("#sUnits", s.units); $("#sUsers").textContent = s.users.toLocaleString();
@@ -62,7 +90,9 @@
     $("#sSent").textContent = s.sent.toLocaleString(); $("#sExpired").textContent = s.expired.toLocaleString();
     $("#sPaid").textContent = s.paid_off.toLocaleString(); $("#sRental").textContent = s.rental.toLocaleString();
     $("#sReady").textContent = s.ready.toLocaleString(); $("#sResend").textContent = s.ready_resend.toLocaleString();
-    drawDonut(s);
+    drawDonut(s); drawTrend(s);
+    setNum("#tReady", s.ready); $("#tClients").textContent = (s.ready_clients || 0).toLocaleString(); $("#tSent").textContent = s.sent.toLocaleString();
+    $("#tSend").disabled = !s.ready;
     $("#noIdCount").textContent = s.no_user ? s.no_user.toLocaleString() : "";
   }
 

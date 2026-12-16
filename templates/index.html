@@ -100,21 +100,34 @@
           <div class="run-body"><b id="runText">Sending…</b><progress id="runBar" max="100" value="0"></progress></div>
         </section>
 
+        <section id="todayPanel" class="card today">
+          <span class="chip c-accent"><svg class="ic"><use href="#i-send"/></svg></span>
+          <div class="today-main"><span class="lbl">ត្រូវផ្ញើថ្ងៃនេះ · Ready to send today</span>
+            <button id="tReadyBtn" class="today-n" type="button" title="Show these units"><b id="tReady">0</b></button>
+            <span class="sub"><span id="tClients">0</span> clients · <span id="tSent">0</span> already sent</span></div>
+          <div class="today-btns">
+            <button id="tPreview" class="btn" type="button" data-perm="send"><svg class="ic"><use href="#i-eye"/></svg>Preview</button>
+            <button id="tSend" class="btn primary lg" type="button" data-perm="send"><svg class="ic"><use href="#i-send"/></svg>ផ្ញើឥឡូវនេះ <small>Send due now</small></button>
+          </div>
+        </section>
+
         <section class="stats">
-          <div class="card stat"><span class="chip c-accent"><svg class="ic"><use href="#i-map-pin"/></svg></span>
+          <div class="card stat go" role="button" tabindex="0" data-go="all"><span class="chip c-accent"><svg class="ic"><use href="#i-map-pin"/></svg></span>
             <div><span class="lbl">ឧបករណ៍សរុប</span><b id="sUnits">0</b><span class="sub"><span id="sUsers">0</span> clients · <span id="sPaid">0</span> paid off · <span id="sRental">0</span> rental</span></div></div>
-          <div class="card stat"><span class="chip c-green"><svg class="ic"><use href="#i-circle-check"/></svg></span>
+          <div class="card stat go" role="button" tabindex="0" data-go="safe"><span class="chip c-green"><svg class="ic"><use href="#i-circle-check"/></svg></span>
             <div><span class="lbl">មិនទាន់ដល់ពេល · Safe</span><b id="sSafe">0</b><span class="sub">ថ្ងៃនៅសល់ ≥ 30</span></div></div>
-          <div class="card stat"><span class="chip c-amber"><svg class="ic"><use href="#i-clock"/></svg></span>
+          <div class="card stat go" role="button" tabindex="0" data-go="approaching"><span class="chip c-amber"><svg class="ic"><use href="#i-clock"/></svg></span>
             <div><span class="lbl">ជិតដល់ពេល · Approaching</span><b id="sApp">0</b><span class="sub">ថ្ងៃនៅសល់ 7 ដល់ 29</span></div></div>
-          <div class="card stat"><span class="chip c-red"><svg class="ic"><use href="#i-circle-alert"/></svg></span>
+          <div class="card stat go" role="button" tabindex="0" data-go="due"><span class="chip c-red"><svg class="ic"><use href="#i-circle-alert"/></svg></span>
             <div><span class="lbl">ជិតផុត · Due</span><b id="sDue">0</b><span class="sub"><span id="sExpired">0</span> expired · <span id="sSent">0</span> sent</span></div></div>
         </section>
 
         <section class="grid2">
           <div class="card pad"><div class="card-h"><h2>ទិដ្ឋភាពទូទៅ <small>Expiry overview</small></h2></div>
             <div class="overview"><svg id="donut" class="donut" viewBox="0 0 42 42" role="img" aria-label="Units by status"></svg>
-              <ul id="legend" class="legend"></ul></div></div>
+              <ul id="legend" class="legend"></ul></div>
+            <div class="trend"><div class="trend-h"><b>ផុតកំណត់ក្នុង 30 ថ្ងៃខាងមុខ</b> <span class="muted small">Expiring in the next 30 days · click a bar</span></div>
+              <svg id="trend" viewBox="0 0 300 78" role="img" aria-label="Units expiring per day, next 30 days"></svg></div></div>
           <div class="card pad"><div class="card-h"><h2><svg class="ic"><use href="#i-settings"/></svg>កំណត់ <small>Settings</small></h2></div>
             <div class="form-grid">
               <label>Normal (ថ្ងៃ)<input id="normal" type="number" min="1" max="365" value="7"></label>
@@ -220,20 +233,20 @@
           <svg id="dayChart" class="chart" viewBox="0 0 640 200" role="img" aria-label="Daily results" hidden></svg>
           <p id="chartEmpty" class="empty-s muted">No sends in this period.</p></section>
 
-        <section class="card tbl"><div class="sec-title">ទិន្នន័យមេ (Master) <span class="muted small">· one line per send · press Detail to see the plates</span></div>
+        <details id="secMaster" class="card tbl rdet" open><summary class="sec-title">ទិន្នន័យមេ (Master) <span class="muted small">· one line per send · press Detail to see the plates</span></summary>
           <div class="scroll"><table>
             <thead><tr><th>Date</th><th>Type</th><th>Period</th><th>Message Sent</th><th>Client</th><th></th></tr></thead>
             <tbody id="mRows"></tbody></table>
             <p id="mEmpty" class="empty-s muted" hidden>No sends for this filter.</p></div>
-          <div class="tfoot"><span>Showing <b id="mCount">0</b> sends</span></div></section>
+          <div class="tfoot"><span>Showing <b id="mCount">0</b> sends</span></div></details>
 
-        <section class="card tbl"><div class="sec-title">តាមថ្ងៃ (By day) <span class="muted small">· click a day to see its details</span></div>
+        <details id="secDay" class="card tbl rdet" open><summary class="sec-title">តាមថ្ងៃ (By day) <span class="muted small">· click a day to see its details</span></summary>
           <div class="scroll"><table>
             <thead><tr><th>ថ្ងៃ (Date)</th><th>សរុប</th><th>ជោគជ័យ</th><th>បរាជ័យ</th><th>Skipped</th><th>% Success</th></tr></thead>
             <tbody id="dRows"></tbody></table>
-            <p id="dEmpty" class="empty-s muted" hidden>No sends in this period.</p></div></section>
+            <p id="dEmpty" class="empty-s muted" hidden>No sends in this period.</p></div></details>
 
-        <section class="card tbl"><div class="sec-title">ការកែប្រែដោយ Admin (Changes) <span class="muted small">· same date range · also in Export report</span></div>
+        <details id="secChanges" class="card tbl rdet" open><summary class="sec-title">ការកែប្រែដោយ Admin (Changes) <span class="muted small">· same date range · also in Export report</span></summary>
           <div class="toolbar">
             <div class="pills" role="radiogroup" aria-label="Change type">
               <label><input type="radio" name="cf" value="all" checked><span>All</span></label>
@@ -248,9 +261,9 @@
             <thead><tr><th>ពេលវេលា</th><th>Admin</th><th>សកម្មភាព</th><th class="hide-sm">NAME</th><th>ចំនួន (Plates)</th><th class="hide-sm">ការផ្លាស់ប្តូរ (Change)</th><th></th></tr></thead>
             <tbody id="cRows"></tbody></table>
             <p id="cEmpty" class="empty-s muted" hidden>No changes in this period.</p></div>
-          <div class="tfoot"><span>Showing <b id="cCount">0</b> changes</span></div></section>
+          <div class="tfoot"><span>Showing <b id="cCount">0</b> changes</span></div></details>
 
-        <details class="card tbl rdet"><summary class="sec-title">លម្អិតក្នុងមួយ Client (Per-client attempts &amp; failure reasons)</summary>
+        <details id="secClient" class="card tbl rdet"><summary class="sec-title">លម្អិតក្នុងមួយ Client (Per-client attempts &amp; failure reasons)</summary>
           <div class="scroll"><table>
             <thead><tr><th>ពេលវេលា</th><th>USER / ID</th><th class="hide-sm">ឧបករណ៍</th><th class="hide-sm">ស្លាកលេខ</th><th>ស្ថានភាព</th><th>មូលហេតុ (Reason)</th><th class="hide-sm">ផ្ញើដោយ</th></tr></thead>
             <tbody id="rRows"></tbody></table>
