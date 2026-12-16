@@ -45,6 +45,9 @@
   }
 
   $("#sendDue").onclick = () => send("due");
+  $("#tSend").onclick = () => send("due");                         // same as the bottom "Send all due" button
+  $("#tPreview").onclick = () => $("#preview").click();
+  $("#tReadyBtn").onclick = () => goFilter("ready");
   $("#sendSel").onclick = () => send("selected");
   $("#stop").onclick = () => post("/api/stop", {}).catch((e) => say("error", e.message));
   $("#export").onclick = () => { location.href = "/api/export?" + qs(); };

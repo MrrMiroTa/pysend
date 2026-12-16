@@ -5,7 +5,7 @@ from collections import Counter
 
 from flask import request
 
-from excel_manager import RENTAL_DEFAULT
+from excel_manager import APPROACH_MAX, DUE_MAX, RENTAL_DEFAULT
 from .config import clamp
 from .services import excel
 
@@ -100,14 +100,19 @@ def build_data(th, f, q, page_arg, size_arg, sort=None, direction="asc"):
     cnt = Counter(r["state"] for r in rows)
     stats = {k: cnt.get(k, 0) for k in ("due", "approaching", "expired", "safe", "sent")}
     stats.update(units=len(rows), users=len({r["user"] for r in rows if r["user"]}), no_user=sum(1 for r in rows if not r["user"]),
-                 ready=0, ready_resend=0, rental=0, paid_off=0)
+                 ready=0, ready_resend=0, rental=0, paid_off=0, due_max=DUE_MAX, approach_max=APPROACH_MAX)
+    trend, ready_users = [0] * (APPROACH_MAX + 1), set()          # trend[d] = units that expire in d days (0..29)
     for r in rows:  # one pass over all units
         stats["rental" if r["user_type"] == "rental" else "paid_off"] += 1
         d = r["days"]
+        if d is not None and 0 <= d <= APPROACH_MAX:
+            trend[int(d)] += 1
         if r["eligible"]:
             stats["ready"] += 1
+            ready_users.add(r["user"])
         elif r["state"] == "sent" and d is not None and 0 <= d <= r["thr"]:
             stats["ready_resend"] += 1
+    stats.update(trend=trend, ready_clients=len(ready_users))
     q = (q or "").strip().lower()[:80]
     shown = [r for r in rows if in_filter(r, f) and matches(r, q)]
     if sort in SORT_KEYS:

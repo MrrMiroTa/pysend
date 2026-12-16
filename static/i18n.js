@@ -24,6 +24,12 @@
     "Toggle dark / light": ["Toggle dark / light", "ប្តូរងងឹត / ភ្លឺ"], "Signed in": ["Signed in", "បានចូលប្រើ"],
     "Sign out": ["Sign out", "ចាកចេញ"], "Language": ["Language", "ភាសា"], "Main": ["Main", "ម៉ឺនុយ"],
     "Sending…": ["Sending…", "កំពុងផ្ញើ…"],
+    // ---- today panel / trend / report sections ----
+    "ត្រូវផ្ញើថ្ងៃនេះ · Ready to send today": ["Ready to send today", "ត្រូវផ្ញើថ្ងៃនេះ"], "already sent": ["already sent", "បានផ្ញើរួច"],
+    "Show these units": ["Show these units", "បង្ហាញឧបករណ៍ទាំងនេះ"], "ផ្ញើឥឡូវនេះ": ["Send", "ផ្ញើឥឡូវនេះ"], "Send due now": ["due now", X],
+    "ផុតកំណត់ក្នុង 30 ថ្ងៃខាងមុខ": ["Expiring in the next 30 days", "ផុតកំណត់ក្នុង 30 ថ្ងៃខាងមុខ"], "Expiring in the next 30 days · click a bar": [X, "ចុចលើរបារ ដើម្បីមើល"],
+    "Units expiring per day, next 30 days": ["Units expiring per day, next 30 days", "ឧបករណ៍ផុតកំណត់ក្នុងមួយថ្ងៃ ក្នុង 30 ថ្ងៃខាងមុខ"],
+    "{n} unit(s) expire in {d} day(s)": ["{n} unit(s) expire in {d} day(s)", "{n} ឧបករណ៍ផុតកំណត់ក្នុង {d} ថ្ងៃ"], "today": ["today", "ថ្ងៃនេះ"],
     // ---- stat cards / overview / settings ----
     "ឧបករណ៍សរុប": ["Total units", "ឧបករណ៍សរុប"], "clients ·": ["clients ·", "អតិថិជន ·"], "paid off ·": ["paid off ·", "បង់ផ្តាច់ ·"], "rental": ["rental", "ជួល"],
     "មិនទាន់ដល់ពេល · Safe ≥ 30": ["Safe ≥ 30", "មិនទាន់ដល់ពេល ≥ 30"], "ថ្ងៃនៅសល់ ≥ 30": ["days left ≥ 30", "ថ្ងៃនៅសល់ ≥ 30"],

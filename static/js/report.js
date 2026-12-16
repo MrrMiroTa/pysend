@@ -132,3 +132,9 @@
   document.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => setRange(b.dataset.range)));
   $("#rExport").onclick = () => { location.href = "/api/report/export?" + rq(); };
   setRange("7", false);
+
+  // Show / hide each report section (Master, By day, Changes, Per-client); the choice is remembered in this browser.
+  document.querySelectorAll("details.rdet[id]").forEach((d) => {
+    try { const v = localStorage.getItem("sec_" + d.id); if (v !== null) d.open = v === "1"; } catch (e) { /* default */ }
+    d.addEventListener("toggle", () => { try { localStorage.setItem("sec_" + d.id, d.open ? "1" : "0"); } catch (e) { /* ignore */ } });
+  });
