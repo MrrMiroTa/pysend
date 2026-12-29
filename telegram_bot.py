@@ -95,6 +95,12 @@ def text_table(units):  # fallback when the image cannot be rendered
 
 CHUNK = 40  # max units per table image
 
+# Same wording as the Dashboard's default message; used by the API when the other website sends no template of its own.
+DEFAULT_TEMPLATE = ("សួស្តីបង! គណនី GPS របស់បង ({count} គ្រឿង) នឹងផុតកំណត់នៅថ្ងៃទី {expiry_date}\n\n"
+                    "សូមបងទំនាក់ទំនងបន្តសេវាតាមរយៈលេខទំនាក់ទំនង {phone} (Call / Telegram)។\n\n"
+                    "សូមបងទំនាក់ទំនងបន្តសេវាអោយបានមុនថ្ងៃផុតកំណត់ ជៀសវាងការផ្អាកការប្រើប្រាស់បណ្ដោះអាសន្ន "
+                    "និងការបន្តសេវាមិនបានជោគជ័យដោយសារក្រុមហ៊ុនស៊ីមកាតមិនបន្តសេវាជូន។")
+
 CARD_CSS = """
 body{margin:0;padding:16px;background:#fff;font-family:KhmerSiemreap,'Khmer UI','Leelawadee UI','Noto Sans Khmer','Khmer OS','Segoe UI',Arial,sans-serif}
 #card{display:inline-block;min-width:520px;border:1px solid #d5dde5;border-radius:14px;overflow:hidden;background:#fff}
@@ -213,7 +219,7 @@ class TelegramBot:
             return j if j and j["owner"] == owner else None
 
     async def _plain_job(self, job):
-        client = None
+        client = pw = browser = None
         res = job["results"]
         while not self._busy.acquire(blocking=False):                   # wait for our turn: one Telegram job at a time
             await asyncio.sleep(2)
@@ -228,6 +234,12 @@ class TelegramBot:
             await asyncio.wait_for(client.connect(), 40)
             if not await asyncio.wait_for(client.is_user_authorized(), 30):
                 raise NotLoggedIn("Telegram session not logged in. Run scripts/login_telegram.py or set TELEGRAM_SESSION_STRING")
+            if any(i.get("units") for i in job["items"]):               # table image needed: start the browser once
+                try:
+                    pw, browser = await asyncio.wait_for(self._open_browser(), 60)
+                except Exception:
+                    pw = browser = None
+                    self.log.add("warn", "Table-image browser did not start; using text list instead.")
             for n, item in enumerate(job["items"]):
                 if self._stop.is_set():
                     for r in res[n:]:
@@ -236,7 +248,11 @@ class TelegramBot:
                 target = item["to"].lstrip("@")
                 try:
                     entity = await asyncio.wait_for(client.get_entity(int(target) if target.lstrip("-").isdigit() else target), 30)
-                    await asyncio.wait_for(client.send_message(entity, item["text"], parse_mode=None), 60)
+                    if item.get("units"):                               # same message as the Dashboard: table image + template text
+                        text = caption(item.get("template") or DEFAULT_TEMPLATE, item["units"], self.cfg, item.get("phone"))
+                        await asyncio.wait_for(self._deliver(client, entity, browser, item["units"], text), 180)
+                    else:
+                        await asyncio.wait_for(client.send_message(entity, item["text"], parse_mode=None), 60)
                     res[n]["status"] = "sent"
                     self.progress["sent"] += 1
                     self.log.add("ok", f"API[{job['owner']}] [{n + 1}/{len(res)}] Sent to {item['to']}")
@@ -266,6 +282,7 @@ class TelegramBot:
             job.pop("items", None)                                      # message texts are not kept after sending
             self.log.add("info", f"API[{job['owner']}] job {job['id']} done: sent {sum(r['status'] == 'sent' for r in res)}, "
                                  f"failed {sum(r['status'] == 'failed' for r in res)}.")
+            await self._close_browser(pw, browser)
             if client:
                 try:
                     await client.disconnect()
