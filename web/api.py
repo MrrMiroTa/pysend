@@ -2,7 +2,8 @@
 
     POST /api/v1/messages        plain text:  {"messages":[{"to":"@username","text":"...","ref":"your-id"}]}   -> 202 {job_id, ...}
                                  like the Dashboard (table image + message): {"clients":[{"userid":"@username","units":[{"plate":..,"imei":..,"expiry_date":"2027-01-08","user":"WL112"}]}]}
-    GET  /api/v1/messages/<id>   progress and the result of every message
+    GET  /api/v1/messages/<id>   progress and the result of every message                      (permission: send)
+    GET  /api/v1/clients         the client list, paged and filtered                              (permission: clients)
 
 Every request needs the two headers  X-API-Key: pk_...  and  X-API-Secret: sk_...  Admins make them in the Users tab (API keys);
 only a hash of the secret is stored. Older keys from the API_KEYS setting still work as  Authorization: Bearer <key>.
@@ -14,10 +15,12 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
 from timeutil import today as today_local
 from .config import API_KEYS, API_MAX_BATCH, API_MAX_PER_DAY
+from .clientlist import build_data, filt_args, thresholds
+from .permissions import key_perms
 from .services import API_THROTTLE, api_keys, bot
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
@@ -45,7 +48,7 @@ def fail(code, msg, **extra):
 
 
 def find_key():
-    """The key's name when the credentials are right, else None."""
+    """The key's name when the credentials are right (what it may do goes to g.api_perms), else None."""
     key, secret = request.headers.get("X-API-Key", "").strip(), request.headers.get("X-API-Secret", "").strip()
     if key or secret:
         given = hashlib.sha256(secret.encode()).hexdigest()
@@ -58,6 +61,7 @@ def find_key():
                     api_keys.touch(row["id"])
                 except Exception:
                     pass
+            g.api_perms = key_perms(row)
             return row["name"]
         return None
     head = request.headers.get("Authorization", "")                     # older keys: API_KEYS setting
@@ -65,7 +69,7 @@ def find_key():
     found = None
     for name, h in API_KEYS.items():                                    # compare with every key: same time whatever the key
         if hmac.compare_digest(h, given):
-            found = name
+            found, g.api_perms = name, {"send"}                         # older keys can send only
     return found
 
 
@@ -88,6 +92,13 @@ def authenticate():
         return r
     API_THROTTLE.ok(ip)
     return found
+
+
+def forbidden(perm):
+    """None when this key has the permission, else a ready 403 response."""
+    if perm in g.api_perms:
+        return None
+    return fail(403, f"This API key is not allowed to do this (needs the '{perm}' permission). Ask the admin.")
 
 
 def parse_clients(body):
@@ -168,6 +179,9 @@ def send_messages():
     who = authenticate()
     if not isinstance(who, str):
         return who
+    denied = forbidden("send")
+    if denied:
+        return denied
     if (request.content_length or 0) > MAX_BODY:
         return fail(413, "Request too large.")
     idem = request.headers.get("Idempotency-Key", "").strip() or None
@@ -203,6 +217,9 @@ def message_status(job_id):
     who = authenticate()
     if not isinstance(who, str):
         return who
+    denied = forbidden("send")
+    if denied:
+        return denied
     job = bot.get_job(job_id, who)
     if not job:
         return fail(404, "Unknown job.")
@@ -210,3 +227,22 @@ def message_status(job_id):
     count = lambda s: sum(1 for r in res if r["status"] == s)
     return reply(dict(job_id=job["id"], status=job["status"], total=len(res), sent=count("sent"), failed=count("failed"),
                       skipped=count("skipped"), results=[dict(to=r["to"], ref=r["ref"], status=r["status"], error=r["error"]) for r in res]))
+
+
+@bp.route("/clients")
+def clients():
+    """Read the client list (permission 'clients'). Query: page, size (10-500), filter, utype, dmin, dmax, q, sort, dir."""
+    who = authenticate()
+    if not isinstance(who, str):
+        return who
+    denied = forbidden("clients")
+    if denied:
+        return denied
+    a = request.args
+    d = build_data(thresholds(), filt_args(a), a.get("q"), a.get("page"), a.get("size"), a.get("sort"), a.get("dir", "asc"))
+    st = d["stats"]
+    return reply(dict(
+        total=d["total"], page=d["page"], pages=d["pages"], size=d["size"],
+        stats={k: st[k] for k in ("units", "users", "safe", "approaching", "due", "expired", "sent", "ready", "no_user")},
+        items=[dict(userid=r["user"], name=r["name"], type=r["type"], user_type=r["user_type"], plate=r["plate"], imei=r["imei"],
+                    expiry_date=r["expiry"], days_left=r["days"], status=r["state"], sent_at=r["sent_at"]) for r in d["rows"]]))

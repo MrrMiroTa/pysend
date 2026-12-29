@@ -56,10 +56,12 @@
       for (const k of d.keys) {
         const tr = document.createElement("tr");
         td(tr, k.name); const code = el("code", "keytxt", k.api_key); td(tr, code);
+        const tags = el("div", "perm-tags"); k.permissions.forEach((p) => tags.append(el("span", "", tt("kperm." + p)))); td(tr, tags);
         td(tr, el("span", "badge " + (k.active ? "b-sent" : "b-failed"), k.active ? tt("Active") : tt("Disabled")));
-        td(tr, k.created_at || "—", "hide-sm"); td(tr, k.last_used || "—", "hide-sm");
+        const lu = td(tr, k.last_used || "—"); lu.title = tt("Created") + ": " + (k.created_at || "—");
         const box = el("div", "row-btns"), act = (label, cls, fn) => { const b = el("button", "btn sm " + cls, label); b.type = "button"; b.onclick = fn; box.appendChild(b); };
         act(tt("Copy key"), "", () => copyText(k.api_key));
+        act(tt("Permissions"), "", () => openKeyPerms(k));
         act(tt("New secret"), "", async () => {
           if (!confirm(tt("Make a new secret for \"{u}\"? The old secret stops working at once.", { u: k.name }))) return;
           try { showKey(k.name, await api(`/api/apikeys/${k.id}/secret`, { method: "POST", body: "{}" })); } catch (e) { say("error", e.message); }
@@ -71,7 +73,7 @@
         });
         td(tr, box); body.appendChild(tr);
       }
-      for (const n of d.legacy) { const tr = document.createElement("tr"); td(tr, n); td(tr, el("span", "muted small", tt("From the API_KEYS setting (key not shown)"))); td(tr, el("span", "badge b-sent", tt("Active"))); td(tr, "—", "hide-sm"); td(tr, "—", "hide-sm"); td(tr, ""); body.appendChild(tr); }
+      for (const n of d.legacy) { const tr = document.createElement("tr"); td(tr, n); td(tr, el("span", "muted small", tt("From the API_KEYS setting (key not shown)"))); const lt = el("div", "perm-tags"); lt.append(el("span", "", tt("kperm.send"))); td(tr, lt); td(tr, el("span", "badge b-sent", tt("Active"))); td(tr, "—"); td(tr, ""); body.appendChild(tr); }
     } catch (e) { say("error", e.message); }
   }
   async function copyText(text) {
@@ -82,10 +84,22 @@
     $("#kShowTitle").textContent = tt("API key: {u}", { u: name });
     $("#kShowKey").value = d.api_key; $("#kShowSecret").value = d.api_secret; $("#kShowDlg").showModal(); loadKeys();
   }
-  $("#kAdd").onclick = () => { $("#kName").value = ""; $("#kErr").hidden = true; $("#kDlg").showModal(); $("#kName").focus(); };
+  const keyBoxes = (id) => [...document.querySelectorAll(`#${id} input[type=checkbox]`)];
+  const keyPerms = (id) => keyBoxes(id).filter((b) => b.checked).map((b) => b.value);
+  $("#kAdd").onclick = () => { $("#kName").value = ""; $("#kErr").hidden = true; keyBoxes("kPerms").forEach((b) => { b.checked = b.value === "send"; }); $("#kDlg").showModal(); $("#kName").focus(); };
+  let permKey = null;
+  function openKeyPerms(k) {
+    permKey = k; $("#kPermErr").hidden = true; $("#kPermTitle").textContent = tt("Permissions: {u}", { u: k.name });
+    keyBoxes("kPerms2").forEach((b) => { b.checked = k.permissions.includes(b.value); }); $("#kPermDlg").showModal();
+  }
+  $("#kPermCancel").onclick = () => $("#kPermDlg").close();
+  $("#kPermSave").onclick = async () => {
+    try { await api(`/api/apikeys/${permKey.id}/permissions`, { method: "POST", body: JSON.stringify({ permissions: keyPerms("kPerms2") }) }); $("#kPermDlg").close(); say("ok", tt("Permissions saved.")); loadKeys(); }
+    catch (e) { $("#kPermErr").textContent = e.message; $("#kPermErr").hidden = false; }
+  };
   $("#kCancel").onclick = () => $("#kDlg").close();
   async function createKey() {
-    try { const d = await api("/api/apikeys", { method: "POST", body: JSON.stringify({ name: $("#kName").value }) }); $("#kDlg").close(); showKey(d.name, d); }
+    try { const d = await api("/api/apikeys", { method: "POST", body: JSON.stringify({ name: $("#kName").value, permissions: keyPerms("kPerms") }) }); $("#kDlg").close(); showKey(d.name, d); }
     catch (e) { $("#kErr").textContent = e.message; $("#kErr").hidden = false; }
   }
   $("#kSave").onclick = createKey; $("#kName").addEventListener("keydown", (ev) => { if (ev.key === "Enter") createKey(); });

@@ -33,6 +33,7 @@ api_keys = Table(
     Column("created_at", String(19), default=""),
     Column("last_used", String(19), default=""),
     Column("created_by", String(64), default=""),
+    Column("permissions", String(100)),                          # "send,clients"; NULL = "send" (keys made before permissions)
 )
 send_log = Table(
     "send_log", md,
@@ -121,7 +122,7 @@ def _migrate(eng):
     import time
     wanted = (("send_log", "day", "VARCHAR(10)"), ("send_log", "sent_by", "VARCHAR(64)"),
               ("send_unit_log", "user_type", "VARCHAR(12)"), ("send_unit_log", "kind", "VARCHAR(8)"),
-              ("users", "permissions", "VARCHAR(400)"))
+              ("users", "permissions", "VARCHAR(400)"), ("api_keys", "permissions", "VARCHAR(100)"))
     for table, col, ddl in wanted:
         for attempt in range(4):
             try:
@@ -235,10 +236,11 @@ class ApiKeyStore:
         with self.e.connect() as c:
             return [dict(r) for r in c.execute(select(api_keys).order_by(api_keys.c.id)).mappings()]
 
-    def create(self, name, api_key, secret_hash, by=""):
+    def create(self, name, api_key, secret_hash, by="", permissions="send"):
         with self.e.begin() as c:
             return c.execute(insert(api_keys).values(name=name, api_key=api_key, secret_hash=secret_hash, is_active=True,
-                                                     created_at=_stamp(), last_used="", created_by=by[:64])).inserted_primary_key[0]
+                                                     created_at=_stamp(), last_used="", created_by=by[:64],
+                                                     permissions=permissions)).inserted_primary_key[0]
 
     def _set(self, kid, **vals):
         with self.e.begin() as c:
@@ -246,6 +248,7 @@ class ApiKeyStore:
 
     def set_secret(self, kid, secret_hash): self._set(kid, secret_hash=secret_hash)
     def set_active(self, kid, active): self._set(kid, is_active=bool(active))
+    def set_permissions(self, kid, permissions): self._set(kid, permissions=permissions)
     def touch(self, kid): self._set(kid, last_used=_stamp())
 
     def delete(self, kid):
