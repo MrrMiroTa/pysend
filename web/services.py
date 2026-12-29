@@ -32,6 +32,7 @@ logs = LogBuffer()
 bot = TelegramBot(CFG, excel, logs, history)
 IP_THROTTLE = Throttle(limit=5, window=900, lock=300)       # 5 wrong passwords from one address -> 5 min lock
 USER_THROTTLE = Throttle(limit=12, window=900, lock=300)    # slow guessing spread over many addresses
+API_THROTTLE = Throttle(limit=10, window=900, lock=300)      # wrong API keys from one address -> 5 min lock
 DUMMY_HASH = generate_password_hash("not-a-real-password", method="scrypt")  # keeps login timing equal for unknown users
 USER_RE = re.compile(r"^[a-z0-9_.-]{3,32}$")
 

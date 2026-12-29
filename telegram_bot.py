@@ -1,11 +1,15 @@
 """TelegramBot: Telethon sender on its own background thread + asyncio loop.
 One message per client: a table image (plate / IMEI / expiry) with the Khmer text as caption."""
-import asyncio, base64, html, io, os, random, re, threading, time
-from collections import deque
+import asyncio, base64, html, io, os, random, re, threading, time, uuid
+from collections import OrderedDict, deque
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telethon.errors import FloodWaitError
 from timeutil import now as now_local
+
+
+class NotLoggedIn(Exception):
+    """The Telegram session is missing, expired or revoked."""
 
 
 class LogBuffer:
@@ -144,6 +148,7 @@ class TelegramBot:
         self._ensure_loop()
         self._busy = threading.Lock()      # allows one batch at a time
         self._stop = threading.Event()     # set by the Stop button, read inside the coroutine
+        self.jobs, self._jobs_lock = OrderedDict(), threading.Lock()   # plain-text jobs from the API (kept in memory)
 
     def _ensure_loop(self):
         """(Re)start the asyncio thread if it is not alive. gunicorn with --preload forks the process
@@ -170,6 +175,103 @@ class TelegramBot:
         self.log.add("info", f"Batch accepted: {self.progress['total']} client(s).")
         asyncio.run_coroutine_threadsafe(self._job(groups[:limit], template), self.loop)
         return True
+
+    # --- API: plain text messages sent by another website -----------------------------------------
+    JOB_KEEP, JOB_MAX_OPEN = 500, 5
+
+    def submit_plain(self, items, owner, idem=None):
+        """Queue plain-text messages [{"to","text","ref"}] for the API. Returns (job, created).
+        Same (owner, idem) twice returns the first job, so a retry never sends twice. Returns (None, False) when too many jobs wait."""
+        with self._jobs_lock:
+            if idem:
+                for j in self.jobs.values():
+                    if j["owner"] == owner and j.get("idem") == idem:
+                        return j, False
+            if sum(1 for j in self.jobs.values() if j["status"] != "done") >= self.JOB_MAX_OPEN:
+                return None, False
+            job = dict(id=uuid.uuid4().hex[:16], owner=owner, idem=idem, status="queued", created=time.time(),
+                       items=[dict(i) for i in items],
+                       results=[dict(to=i["to"], ref=i.get("ref"), status="queued", error=None) for i in items])
+            self.jobs[job["id"]] = job
+            while len(self.jobs) > self.JOB_KEEP:                       # forget the oldest finished jobs
+                old = next((k for k, v in self.jobs.items() if v["status"] == "done"), None)
+                if old is None:
+                    break
+                del self.jobs[old]
+        self._ensure_loop()
+        self.log.add("info", f"API[{owner}]: job {job['id']} accepted ({len(items)} message(s)).")
+        asyncio.run_coroutine_threadsafe(self._plain_job(job), self.loop)
+        return job, True
+
+    def find_job(self, owner, idem):
+        with self._jobs_lock:
+            return next((j for j in self.jobs.values() if j["owner"] == owner and j.get("idem") == idem), None)
+
+    def get_job(self, job_id, owner):
+        with self._jobs_lock:
+            j = self.jobs.get(job_id)
+            return j if j and j["owner"] == owner else None
+
+    async def _plain_job(self, job):
+        client = None
+        res = job["results"]
+        while not self._busy.acquire(blocking=False):                   # wait for our turn: one Telegram job at a time
+            await asyncio.sleep(2)
+        try:
+            self._stop.clear()
+            self.actor = "API: " + job["owner"]
+            self.progress = dict(sent=0, failed=0, total=len(res))
+            job["status"] = "running"
+            sess = self.cfg.get("SESSION_STRING")
+            client = TelegramClient(StringSession(sess) if sess else self.cfg["SESSION"], self.cfg["API_ID"], self.cfg["API_HASH"],
+                                    connection_retries=2, retry_delay=1, timeout=15)
+            await asyncio.wait_for(client.connect(), 40)
+            if not await asyncio.wait_for(client.is_user_authorized(), 30):
+                raise NotLoggedIn("Telegram session not logged in. Run scripts/login_telegram.py or set TELEGRAM_SESSION_STRING")
+            for n, item in enumerate(job["items"]):
+                if self._stop.is_set():
+                    for r in res[n:]:
+                        r.update(status="skipped", error="Stopped by user")
+                    break
+                target = item["to"].lstrip("@")
+                try:
+                    entity = await asyncio.wait_for(client.get_entity(int(target) if target.lstrip("-").isdigit() else target), 30)
+                    await asyncio.wait_for(client.send_message(entity, item["text"], parse_mode=None), 60)
+                    res[n]["status"] = "sent"
+                    self.progress["sent"] += 1
+                    self.log.add("ok", f"API[{job['owner']}] [{n + 1}/{len(res)}] Sent to {item['to']}")
+                except FloodWaitError as e:
+                    reason, _ = explain(e)
+                    res[n].update(status="failed", error=reason)
+                    self.progress["failed"] += 1
+                    for r in res[n + 1:]:
+                        r.update(status="skipped", error="Stopped to protect the account: " + reason)
+                    self.log.add("error", f"API[{job['owner']}] {reason} - stopping to protect the account.")
+                    break
+                except Exception as e:
+                    reason, _ = explain(e)
+                    res[n].update(status="failed", error=reason)
+                    self.progress["failed"] += 1
+                    self.log.add("error", f"API[{job['owner']}] [{n + 1}/{len(res)}] {item['to']}: {reason}")
+                if n < len(res) - 1:
+                    await self._nap(random.uniform(self.cfg["MIN_DELAY"], self.cfg["MAX_DELAY"]))
+        except Exception as e:
+            reason = str(e) if isinstance(e, NotLoggedIn) else explain(e)[0]
+            self.log.add("error", f"API[{job['owner']}] job {job['id']} failed: {reason}")
+            for r in res:
+                if r["status"] == "queued":
+                    r.update(status="failed", error=reason)
+        finally:
+            job["status"] = "done"
+            job.pop("items", None)                                      # message texts are not kept after sending
+            self.log.add("info", f"API[{job['owner']}] job {job['id']} done: sent {sum(r['status'] == 'sent' for r in res)}, "
+                                 f"failed {sum(r['status'] == 'failed' for r in res)}.")
+            if client:
+                try:
+                    await client.disconnect()
+                except Exception:
+                    pass
+            self._busy.release()
 
     def stop(self):
         self._stop.set()

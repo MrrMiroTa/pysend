@@ -1,5 +1,6 @@
 """Settings read from the environment (.env). Nothing secret is stored in code."""
 import os
+import re
 import sys
 
 from dotenv import load_dotenv
@@ -33,3 +34,16 @@ CFG = dict(
 os.makedirs(os.path.dirname(CFG["SESSION"]), exist_ok=True)
 if len(os.getenv("SECRET_KEY", "")) < 32 or len(set(os.getenv("SECRET_KEY", ""))) < 8:
     sys.exit("Set a random SECRET_KEY of 32+ characters in .env (see .env.example). Make one with: python -c \"import secrets;print(secrets.token_hex(32))\"")
+
+
+# API for other websites (send Telegram messages). Keys are stored only as SHA-256 hashes:  API_KEYS=name:hash,name2:hash2
+# Make one with:  python app.py apikey <name>
+API_KEYS = {}
+for _item in os.getenv("API_KEYS", "").split(","):
+    _n, _, _h = _item.strip().partition(":")
+    if re.fullmatch(r"[a-z0-9_-]{2,32}", _n) and re.fullmatch(r"[0-9a-f]{64}", _h.lower()):
+        API_KEYS[_n] = _h.lower()
+    elif _item.strip():
+        print("API_KEYS: ignored an entry that is not name:sha256hash")
+API_MAX_BATCH = clamp(os.getenv("API_MAX_BATCH", 20), 1, 100, 20)         # messages in one request
+API_MAX_PER_DAY = clamp(os.getenv("API_MAX_PER_DAY", 300), 1, 5000, 300)  # messages per key per day (protects the Telegram account)

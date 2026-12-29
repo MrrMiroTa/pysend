@@ -1,0 +1,132 @@
+"""API for OTHER websites: they already have the customer data and only ask this app to send Telegram messages.
+
+    POST /api/v1/messages        {"messages":[{"to":"@username","text":"...","ref":"your-id"}]}   -> 202 {job_id, ...}
+    GET  /api/v1/messages/<id>   progress and the result of every message
+
+Every request needs  Authorization: Bearer <key>.  Keys are made with `python app.py apikey <name>` and only their
+SHA-256 hash is kept in the API_KEYS setting. No cookies, so no CSRF; no CORS on purpose (call it from a server, never from a browser page)."""
+import hashlib
+import hmac
+import re
+from datetime import timedelta
+
+from flask import Blueprint, abort, jsonify, request
+
+from timeutil import today as today_local
+from .config import API_KEYS, API_MAX_BATCH, API_MAX_PER_DAY
+from .services import API_THROTTLE, bot
+
+bp = Blueprint("api", __name__, url_prefix="/api/v1")
+
+TO_RE = re.compile(r"^(@?[A-Za-z0-9_]{3,32}|\d{5,15})$")
+REF_RE = re.compile(r"^[\w.:@ -]{1,64}$")
+IDEM_RE = re.compile(r"^[A-Za-z0-9_.:-]{8,64}$")
+MAX_TEXT, MAX_BODY = 4000, 256 * 1024          # Telegram allows 4096 characters
+_used, _used_lock = {}, __import__("threading").Lock()   # (key name, date) -> messages accepted today
+
+
+def reply(data, code=200):
+    r = jsonify(data)
+    r.status_code = code
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+def fail(code, msg, **extra):
+    return reply(dict(error=msg, **extra), code)
+
+
+def authenticate():
+    """Returns the key's name, or a ready error response."""
+    if not API_KEYS:
+        abort(404)                                           # API switched off: look like any unknown address
+    ip = request.remote_addr or "?"
+    wait = API_THROTTLE.wait(ip)
+    if wait:
+        r = fail(429, "Too many wrong keys. Try again later.")
+        r.headers["Retry-After"] = str(wait)
+        return r
+    head = request.headers.get("Authorization", "")
+    given = hashlib.sha256(head[7:].strip().encode()).hexdigest() if head[:7].lower() == "bearer " else ""
+    found = None
+    for name, h in API_KEYS.items():                         # compare with every key: same time whatever the key
+        if hmac.compare_digest(h, given):
+            found = name
+    if not found:
+        API_THROTTLE.fail(ip)
+        r = fail(401, "Missing or wrong API key.")
+        r.headers["WWW-Authenticate"] = "Bearer"
+        return r
+    API_THROTTLE.ok(ip)
+    return found
+
+
+def parse_messages(body):
+    """(clean list, None) or (None, error text)."""
+    msgs = body.get("messages") if isinstance(body, dict) else None
+    if not isinstance(msgs, list) or not msgs:
+        return None, 'Send JSON like {"messages":[{"to":"@username","text":"..."}]}.'
+    if len(msgs) > API_MAX_BATCH:
+        return None, f"At most {API_MAX_BATCH} messages per request."
+    out = []
+    for n, m in enumerate(msgs, 1):
+        if not isinstance(m, dict):
+            return None, f"Message {n}: must be an object."
+        to, text, ref = m.get("to"), m.get("text"), m.get("ref")
+        if not isinstance(to, str) or not TO_RE.fullmatch(to.strip()):
+            return None, f"Message {n}: 'to' must be @username or a numeric Telegram ID."
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+            return None, f"Message {n}: 'text' must be 1-{MAX_TEXT} characters."
+        if ref is not None and not (isinstance(ref, str) and REF_RE.fullmatch(ref)):
+            return None, f"Message {n}: 'ref' must be up to 64 letters, numbers or . : @ _ -"
+        out.append(dict(to=to.strip(), text=text, ref=ref))
+    return out, None
+
+
+@bp.route("/messages", methods=["POST"])
+def send_messages():
+    who = authenticate()
+    if not isinstance(who, str):
+        return who
+    if (request.content_length or 0) > MAX_BODY:
+        return fail(413, "Request too large.")
+    idem = request.headers.get("Idempotency-Key", "").strip() or None
+    if idem and not IDEM_RE.fullmatch(idem):
+        return fail(400, "Idempotency-Key must be 8-64 letters, numbers or . : _ -")
+    items, err = parse_messages(request.get_json(silent=True))
+    if err:
+        return fail(400, err)
+    # a repeated Idempotency-Key returns the first job and sends nothing new (and is not counted again)
+    day = (who, today_local())
+    with _used_lock:
+        for k in [k for k in _used if k[1] < today_local() - timedelta(days=1)]:
+            del _used[k]
+        left = API_MAX_PER_DAY - _used.get(day, 0)
+        dup = bot.find_job(who, idem) if idem else None
+        if not dup and len(items) > left:
+            return fail(429, f"Daily limit reached ({API_MAX_PER_DAY} messages per key per day). Left today: {max(left, 0)}.", left=max(left, 0))
+        if not dup:
+            _used[day] = _used.get(day, 0) + len(items)
+    job, created = bot.submit_plain(items, who, idem)
+    if job is None:
+        with _used_lock:
+            _used[day] = max(0, _used.get(day, 0) - len(items))
+        r = fail(429, "Too many jobs are waiting. Try again in a few minutes.")
+        r.headers["Retry-After"] = "120"
+        return r
+    return reply(dict(job_id=job["id"], status=job["status"], accepted=len(job["results"]), duplicate=not created,
+                      status_url=f"/api/v1/messages/{job['id']}"), 202 if created else 200)
+
+
+@bp.route("/messages/<job_id>")
+def message_status(job_id):
+    who = authenticate()
+    if not isinstance(who, str):
+        return who
+    job = bot.get_job(job_id, who)
+    if not job:
+        return fail(404, "Unknown job.")
+    res = job["results"]
+    count = lambda s: sum(1 for r in res if r["status"] == s)
+    return reply(dict(job_id=job["id"], status=job["status"], total=len(res), sent=count("sent"), failed=count("failed"),
+                      skipped=count("skipped"), results=[dict(to=r["to"], ref=r["ref"], status=r["status"], error=r["error"]) for r in res]))
