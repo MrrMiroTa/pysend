@@ -109,6 +109,8 @@ def api_errors(e):
 
 @bp.before_app_request
 def guard():
+    if request.path.startswith("/api/v1/"):   # API: key in the Authorization header, no cookie, so no CSRF token
+        return
     session.permanent = True
     session.setdefault("csrf", secrets.token_hex(16))
     if request.method not in ("GET", "HEAD", "OPTIONS"):  # CSRF: every state-changing request needs the token

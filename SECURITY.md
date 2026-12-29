@@ -13,6 +13,9 @@
 | Errors | tracebacks stay in the server log, never sent to the browser |
 | Secrets | only in environment variables; `.env` is git-ignored and not copied into the Docker image |
 
+## API keys (other websites)
+Keys are random 256-bit values; only their SHA-256 hash is in `API_KEYS`. The API accepts the key only in the `Authorization: Bearer` header, uses no cookies, has no CORS (so a browser page cannot call it), limits messages per request and per day, and locks an address after 10 wrong keys. A key can only send messages: it cannot read the client list or the Report. If a key leaks, remove its line from `API_KEYS`.
+
 ## Must do (once)
 1. **Rotate** every secret that was ever committed (an old `.env` was on GitHub): `SECRET_KEY`, `ADMIN_PASSWORD_HASH`, `API_HASH`, `TELEGRAM_SESSION_STRING`, database password. Git history keeps old files.
 2. Set `COOKIE_SECURE=1` and `TRUST_PROXY=1` on Render (the Dockerfile already does).

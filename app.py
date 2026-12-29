@@ -13,6 +13,18 @@ if len(sys.argv) > 1 and sys.argv[1] == "hash":
     print(generate_password_hash(getpass.getpass("New admin password: "), method="scrypt"))
     sys.exit(0)
 
+if len(sys.argv) > 1 and sys.argv[1] == "apikey":
+    import hashlib
+    import re
+    import secrets
+    name = (sys.argv[2] if len(sys.argv) > 2 else "").lower()
+    if not re.fullmatch(r"[a-z0-9_-]{2,32}", name):
+        sys.exit("Usage: python app.py apikey <name>      (name: 2-32 letters/numbers/_/-, e.g. mysite)")
+    key = "pk_" + secrets.token_urlsafe(32)
+    print(f"\nAPI key for '{name}' (give it to that website; it cannot be shown again):\n\n  {key}\n")
+    print(f"Put this in the API_KEYS setting (Render > Environment). With several keys, separate them with commas:\n\n  {name}:{hashlib.sha256(key.encode()).hexdigest()}\n")
+    sys.exit(0)
+
 from flask import Flask  # noqa: E402
 
 import web  # noqa: E402
