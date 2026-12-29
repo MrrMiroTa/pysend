@@ -46,6 +46,12 @@
     "From the API_KEYS setting (key not shown)": ["From the API_KEYS setting (key not shown)", "មកពី setting API_KEYS (មិនបង្ហាញ key)"],
     "Name: 2-32 characters, letters, numbers, _ - only (for example mysite).": ["Name: 2-32 characters, letters, numbers, _ - only (for example mysite).", "ឈ្មោះ៖ 2-32 តួ អក្សរ លេខ _ - ប៉ុណ្ណោះ (ឧទាហរណ៍ mysite)។"],
     "That name already exists.": ["That name already exists.", "ឈ្មោះនេះមានរួចហើយ។"], "Unknown key.": ["Unknown key.", "មិនស្គាល់ key នេះ។"],
+    "សិទ្ធិ · Permissions": ["Permissions", "សិទ្ធិ"], "មើលទិន្នន័យ Client": ["View client data", "មើលទិន្នន័យ Client"],
+    "Send messages + see the result (POST /api/v1/messages)": ["Send messages + see the result (POST /api/v1/messages)", "ផ្ញើសារ និងមើលលទ្ធផល (POST /api/v1/messages)"],
+    "View client data (GET /api/v1/clients)": ["View client data (GET /api/v1/clients)", "មើលទិន្នន័យ Client (GET /api/v1/clients)"],
+    "kperm.send": ["Send messages", "ផ្ញើសារ"], "kperm.clients": ["View client data", "មើលទិន្នន័យ Client"],
+    "Choose at least one permission.": ["Choose at least one permission.", "សូមជ្រើសយ៉ាងហោចណាស់ 1 សិទ្ធិ។"],
+    "Choose at least one permission. To stop a key, disable it.": ["Choose at least one permission. To stop a key, disable it.", "សូមជ្រើសយ៉ាងហោចណាស់ 1 សិទ្ធិ។ បើចង់បញ្ឈប់ key សូមបិទវា។"],
     // ---- stat cards / overview / settings ----
     "ឧបករណ៍សរុប": ["Total units", "ឧបករណ៍សរុប"], "clients ·": ["clients ·", "អតិថិជន ·"], "paid off ·": ["paid off ·", "បង់ផ្តាច់ ·"], "rental": ["rental", "ជួល"],
     "មិនទាន់ដល់ពេល · Safe ≥ 30": ["Safe ≥ 30", "មិនទាន់ដល់ពេល ≥ 30"], "ថ្ងៃនៅសល់ ≥ 30": ["days left ≥ 30", "ថ្ងៃនៅសល់ ≥ 30"],

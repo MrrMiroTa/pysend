@@ -31,3 +31,5 @@ dialog.wide{max-width:860px}dialog h3{font-size:14px;margin:14px 0 6px}
 @media (max-width:640px){.today-btns{width:100%}.today-btns .btn{flex:1}}
 #kDlg,#kShowDlg{max-width:540px}.copyrow{display:flex;gap:8px;margin-top:4px}.copyrow input{flex:1;min-width:0;font-family:ui-monospace,Consolas,monospace;font-size:13px}
 .keytxt{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all}#kRows .b-sent{background:var(--green-soft);color:var(--green)}
+#kPermDlg{max-width:540px}
+#kRows .row-btns{flex-wrap:wrap;justify-content:flex-end;max-width:300px;margin-left:auto}#kRows td{vertical-align:middle}

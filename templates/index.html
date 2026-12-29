@@ -281,7 +281,7 @@
         <section class="card toolbar"><div><b>API keys · សម្រាប់ Website ផ្សេង</b><p class="muted small nm">Other websites use a key to send Telegram messages (POST /api/v1/messages). The API secret is shown only once, when it is made.</p></div>
           <button id="kAdd" class="btn primary push" type="button"><svg class="ic"><use href="#i-key-round"/></svg>New API key</button></section>
         <section class="card tbl"><div class="scroll"><table>
-          <thead><tr><th>Name</th><th>API key</th><th>ស្ថានភាព</th><th class="hide-sm">បង្កើតនៅ</th><th class="hide-sm">Last used</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>API key</th><th>សិទ្ធិ · Permissions</th><th>ស្ថានភាព</th><th>Last used</th><th></th></tr></thead>
           <tbody id="kRows"></tbody></table></div><p id="kEmpty" class="empty-s muted" hidden>No API keys yet.</p></section>
       </div>
     </main>
@@ -318,8 +318,20 @@
 
 <dialog id="kDlg"><h2>New API key</h2>
   <label class="field">Website name <input id="kName" maxlength="32" autocomplete="off" placeholder="mysite"></label>
+  <fieldset id="kPerms" class="perms"><legend>សិទ្ធិ · Permissions</legend>
+    <label><input type="checkbox" value="send" checked><span>ផ្ញើសារ <small>Send messages + see the result (POST /api/v1/messages)</small></span></label>
+    <label><input type="checkbox" value="clients"><span>មើលទិន្នន័យ Client <small>View client data (GET /api/v1/clients)</small></span></label>
+  </fieldset>
   <p id="kErr" class="error" hidden></p>
   <div class="dlg-btns"><button id="kSave" class="btn primary" type="button">Create</button><button id="kCancel" class="btn" type="button">Cancel</button></div></dialog>
+
+<dialog id="kPermDlg"><h2 id="kPermTitle">Permissions</h2>
+  <fieldset id="kPerms2" class="perms"><legend>សិទ្ធិ · Permissions</legend>
+    <label><input type="checkbox" value="send"><span>ផ្ញើសារ <small>Send messages + see the result (POST /api/v1/messages)</small></span></label>
+    <label><input type="checkbox" value="clients"><span>មើលទិន្នន័យ Client <small>View client data (GET /api/v1/clients)</small></span></label>
+  </fieldset>
+  <p id="kPermErr" class="error" hidden></p>
+  <div class="dlg-btns"><button id="kPermSave" class="btn primary" type="button">Save</button><button id="kPermCancel" class="btn" type="button">Cancel</button></div></dialog>
 
 <dialog id="kShowDlg"><h2 id="kShowTitle">API key created</h2>
   <p class="muted small">Copy the API secret now. It cannot be shown again (you can make a new one at any time).</p>
