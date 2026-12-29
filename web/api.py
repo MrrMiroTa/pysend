@@ -3,18 +3,21 @@
     POST /api/v1/messages        {"messages":[{"to":"@username","text":"...","ref":"your-id"}]}   -> 202 {job_id, ...}
     GET  /api/v1/messages/<id>   progress and the result of every message
 
-Every request needs  Authorization: Bearer <key>.  Keys are made with `python app.py apikey <name>` and only their
-SHA-256 hash is kept in the API_KEYS setting. No cookies, so no CSRF; no CORS on purpose (call it from a server, never from a browser page)."""
+Every request needs the two headers  X-API-Key: pk_...  and  X-API-Secret: sk_...  Admins make them in the Users tab (API keys);
+only a hash of the secret is stored. Older keys from the API_KEYS setting still work as  Authorization: Bearer <key>.
+No cookies, so no CSRF; no CORS on purpose (call it from a server, never from a browser page)."""
 import hashlib
 import hmac
 import re
+import threading
+import time
 from datetime import timedelta
 
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, jsonify, request
 
 from timeutil import today as today_local
 from .config import API_KEYS, API_MAX_BATCH, API_MAX_PER_DAY
-from .services import API_THROTTLE, bot
+from .services import API_THROTTLE, api_keys, bot
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -22,7 +25,8 @@ TO_RE = re.compile(r"^(@?[A-Za-z0-9_]{3,32}|\d{5,15})$")
 REF_RE = re.compile(r"^[\w.:@ -]{1,64}$")
 IDEM_RE = re.compile(r"^[A-Za-z0-9_.:-]{8,64}$")
 MAX_TEXT, MAX_BODY = 4000, 256 * 1024          # Telegram allows 4096 characters
-_used, _used_lock = {}, __import__("threading").Lock()   # (key name, date) -> messages accepted today
+_used, _used_lock = {}, threading.Lock()   # (key name, date) -> messages accepted today
+_touched = {}                                # key id -> last time `last_used` was written (at most once a minute)
 
 
 def reply(data, code=200):
@@ -36,26 +40,47 @@ def fail(code, msg, **extra):
     return reply(dict(error=msg, **extra), code)
 
 
+def find_key():
+    """The key's name when the credentials are right, else None."""
+    key, secret = request.headers.get("X-API-Key", "").strip(), request.headers.get("X-API-Secret", "").strip()
+    if key or secret:
+        given = hashlib.sha256(secret.encode()).hexdigest()
+        row = api_keys.get_by_key(key[:48]) if key else None
+        good = hmac.compare_digest(row["secret_hash"] if row else "0" * 64, given)   # compared even for an unknown key
+        if row and good and row["is_active"]:
+            if time.time() - _touched.get(row["id"], 0) > 60:
+                _touched[row["id"]] = time.time()
+                try:
+                    api_keys.touch(row["id"])
+                except Exception:
+                    pass
+            return row["name"]
+        return None
+    head = request.headers.get("Authorization", "")                     # older keys: API_KEYS setting
+    given = hashlib.sha256(head[7:].strip().encode()).hexdigest() if head[:7].lower() == "bearer " else ""
+    found = None
+    for name, h in API_KEYS.items():                                    # compare with every key: same time whatever the key
+        if hmac.compare_digest(h, given):
+            found = name
+    return found
+
+
 def authenticate():
     """Returns the key's name, or a ready error response."""
-    if not API_KEYS:
-        abort(404)                                           # API switched off: look like any unknown address
     ip = request.remote_addr or "?"
     wait = API_THROTTLE.wait(ip)
     if wait:
         r = fail(429, "Too many wrong keys. Try again later.")
         r.headers["Retry-After"] = str(wait)
         return r
-    head = request.headers.get("Authorization", "")
-    given = hashlib.sha256(head[7:].strip().encode()).hexdigest() if head[:7].lower() == "bearer " else ""
-    found = None
-    for name, h in API_KEYS.items():                         # compare with every key: same time whatever the key
-        if hmac.compare_digest(h, given):
-            found = name
+    try:
+        found = find_key()
+    except Exception:
+        return fail(503, "Key check is not available right now. Try again.")
     if not found:
         API_THROTTLE.fail(ip)
-        r = fail(401, "Missing or wrong API key.")
-        r.headers["WWW-Authenticate"] = "Bearer"
+        r = fail(401, "Missing or wrong API key / secret.")
+        r.headers["WWW-Authenticate"] = 'Bearer realm="api"'
         return r
     API_THROTTLE.ok(ip)
     return found

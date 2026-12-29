@@ -54,19 +54,14 @@ Run a single process only (one worker owns the Telegram session).
 
 Another website that already has its own customer data can ask this app to send a Telegram message. It sends plain text through the same Telegram account, with the same delay between messages.
 
-**1. Make a key** (on your computer, in the project folder):
+**1. Make a key:** sign in as an admin, open the **Users** tab, section **API keys**, press **New API key** and type the website's name. A window shows the **API key** (`pk_...`) and the **API secret** (`sk_...`). Copy the secret now: only its hash is stored, so it cannot be shown again (use **New secret** if it is lost; the old secret stops working at once). The API key stays visible in the list. **Disable** or **Delete** stops a key.
 
-```
-python app.py apikey mysite
-```
-
-It prints the key (give it to that website, it cannot be shown again) and a line `mysite:<hash>`. Put that line in the **API_KEYS** setting (Render > Environment; several keys are separated by commas). Only the hash is stored. Remove a line to stop a key.
-
-**2. Send** (from the other website's **server**, never from browser JavaScript, because the key must stay secret):
+**2. Send** (from the other website's **server**, never from browser JavaScript, because the secret must stay private):
 
 ```
 curl -X POST https://YOUR-APP/api/v1/messages \
-  -H "Authorization: Bearer pk_xxxxxxxx" \
+  -H "X-API-Key: pk_xxxxxxxx" \
+  -H "X-API-Secret: sk_xxxxxxxx" \
   -H "Idempotency-Key: order-1001-reminder" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"to":"@username","text":"Your GPS expires in 5 days","ref":"cust-77"}]}'
@@ -78,7 +73,7 @@ curl -X POST https://YOUR-APP/api/v1/messages \
 
 **3. Check the result:** `GET /api/v1/messages/<job_id>` with the same key gives `status` (`queued`, `running`, `done`) and, per message, `sent` / `failed` (with the reason) / `skipped`.
 
-Limits (settings): `API_MAX_BATCH` messages per request (default 20), `API_MAX_PER_DAY` per key per day (default 300), 5 jobs waiting at most. A job waits while the Dashboard is sending. Wrong keys lock the address for 5 minutes after 10 tries. Messages sent through the API are written in the console log, not in the Report tab. Jobs and daily counters are kept in memory (lost on restart). On Render Free the app sleeps after 15 minutes, so the first call can take a minute: use a long timeout and retry with the same `Idempotency-Key`.
+Limits (settings): `API_MAX_BATCH` messages per request (default 20), `API_MAX_PER_DAY` per key per day (default 300), 5 jobs waiting at most. A job waits while the Dashboard is sending. Wrong keys lock the address for 5 minutes after 10 tries. Older keys from the `API_KEYS` setting (`python app.py apikey <name>`, sent as `Authorization: Bearer`) still work. Messages sent through the API are written in the console log, not in the Report tab. Jobs and daily counters are kept in memory (lost on restart). On Render Free the app sleeps after 15 minutes, so the first call can take a minute: use a long timeout and retry with the same `Idempotency-Key`.
 
 ## Message format
 Each client gets ONE message: a table image (Plate / IMEI / Expiration) of all their due units, with the Khmer text as caption. If Chromium is missing, a text list is sent instead. On Linux servers install a Khmer font: `sudo apt install fonts-khmeros`.

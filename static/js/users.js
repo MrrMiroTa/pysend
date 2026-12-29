@@ -23,6 +23,7 @@
         td(tr, box); body.appendChild(tr);
       }
     } catch (e) { say("error", e.message); }
+    loadKeys();
   }
   const permBoxes = () => [...document.querySelectorAll("#uPerms input[type=checkbox]")];
   function openDlg(mode, u) {
@@ -46,3 +47,48 @@
   $("#uAdd").onclick = () => openDlg("add", null);
   $("#uSave").onclick = saveDlg; $("#uCancel").onclick = () => $("#uDlg").close();
   $("#uPass").addEventListener("keydown", (ev) => { if (ev.key === "Enter") saveDlg(); });
+
+  // ---------- API keys (other websites) ----------
+  async function loadKeys() {
+    try {
+      const d = await api("/api/apikeys"), body = $("#kRows"); body.replaceChildren();
+      $("#kEmpty").hidden = d.keys.length > 0 || d.legacy.length > 0;
+      for (const k of d.keys) {
+        const tr = document.createElement("tr");
+        td(tr, k.name); const code = el("code", "keytxt", k.api_key); td(tr, code);
+        td(tr, el("span", "badge " + (k.active ? "b-sent" : "b-failed"), k.active ? tt("Active") : tt("Disabled")));
+        td(tr, k.created_at || "—", "hide-sm"); td(tr, k.last_used || "—", "hide-sm");
+        const box = el("div", "row-btns"), act = (label, cls, fn) => { const b = el("button", "btn sm " + cls, label); b.type = "button"; b.onclick = fn; box.appendChild(b); };
+        act(tt("Copy key"), "", () => copyText(k.api_key));
+        act(tt("New secret"), "", async () => {
+          if (!confirm(tt("Make a new secret for \"{u}\"? The old secret stops working at once.", { u: k.name }))) return;
+          try { showKey(k.name, await api(`/api/apikeys/${k.id}/secret`, { method: "POST", body: "{}" })); } catch (e) { say("error", e.message); }
+        });
+        act(k.active ? tt("Disable") : tt("Enable"), "", async () => { try { await api(`/api/apikeys/${k.id}/active`, { method: "POST", body: JSON.stringify({ active: !k.active }) }); loadKeys(); } catch (e) { say("error", e.message); } });
+        act(tt("Delete"), "danger", async () => {
+          if (!confirm(tt("Delete API key \"{u}\"?", { u: k.name }))) return;
+          try { await api(`/api/apikeys/${k.id}`, { method: "DELETE" }); loadKeys(); } catch (e) { say("error", e.message); }
+        });
+        td(tr, box); body.appendChild(tr);
+      }
+      for (const n of d.legacy) { const tr = document.createElement("tr"); td(tr, n); td(tr, el("span", "muted small", tt("From the API_KEYS setting (key not shown)"))); td(tr, el("span", "badge b-sent", tt("Active"))); td(tr, "—", "hide-sm"); td(tr, "—", "hide-sm"); td(tr, ""); body.appendChild(tr); }
+    } catch (e) { say("error", e.message); }
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); say("ok", tt("Copied.")); }
+    catch (e) { const i = el("textarea"); i.value = text; document.body.appendChild(i); i.select(); try { document.execCommand("copy"); say("ok", tt("Copied.")); } catch (x) { say("error", tt("Select the text and copy it yourself.")); } i.remove(); }
+  }
+  function showKey(name, d) {
+    $("#kShowTitle").textContent = tt("API key: {u}", { u: name });
+    $("#kShowKey").value = d.api_key; $("#kShowSecret").value = d.api_secret; $("#kShowDlg").showModal(); loadKeys();
+  }
+  $("#kAdd").onclick = () => { $("#kName").value = ""; $("#kErr").hidden = true; $("#kDlg").showModal(); $("#kName").focus(); };
+  $("#kCancel").onclick = () => $("#kDlg").close();
+  async function createKey() {
+    try { const d = await api("/api/apikeys", { method: "POST", body: JSON.stringify({ name: $("#kName").value }) }); $("#kDlg").close(); showKey(d.name, d); }
+    catch (e) { $("#kErr").textContent = e.message; $("#kErr").hidden = false; }
+  }
+  $("#kSave").onclick = createKey; $("#kName").addEventListener("keydown", (ev) => { if (ev.key === "Enter") createKey(); });
+  document.querySelectorAll("[data-copy]").forEach((b) => { b.onclick = () => copyText($("#" + b.dataset.copy).value); });
+  $("#kShowClose").onclick = () => { $("#kShowSecret").value = ""; $("#kShowDlg").close(); };   // the secret is not kept on the page
+  $("#kShowDlg").addEventListener("close", () => { $("#kShowSecret").value = ""; });

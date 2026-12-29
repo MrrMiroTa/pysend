@@ -278,6 +278,11 @@
         <section class="card tbl"><div class="scroll"><table>
           <thead><tr><th>Username</th><th>ស្ថានភាព</th><th>សិទ្ធិ (Permissions)</th><th class="hide-sm">បង្កើតនៅ</th><th class="hide-sm">ចូលចុងក្រោយ</th><th></th></tr></thead>
           <tbody id="uRows"></tbody></table></div></section>
+        <section class="card toolbar"><div><b>API keys · សម្រាប់ Website ផ្សេង</b><p class="muted small nm">Other websites use a key to send Telegram messages (POST /api/v1/messages). The API secret is shown only once, when it is made.</p></div>
+          <button id="kAdd" class="btn primary push" type="button"><svg class="ic"><use href="#i-key-round"/></svg>New API key</button></section>
+        <section class="card tbl"><div class="scroll"><table>
+          <thead><tr><th>Name</th><th>API key</th><th>ស្ថានភាព</th><th class="hide-sm">បង្កើតនៅ</th><th class="hide-sm">Last used</th><th></th></tr></thead>
+          <tbody id="kRows"></tbody></table></div><p id="kEmpty" class="empty-s muted" hidden>No API keys yet.</p></section>
       </div>
     </main>
   </div>
@@ -310,6 +315,18 @@
   </fieldset>
   <p id="uErr" class="error" hidden></p>
   <div class="dlg-btns"><button id="uSave" class="btn primary" type="button">Save</button><button id="uCancel" class="btn" type="button">Cancel</button></div></dialog>
+
+<dialog id="kDlg"><h2>New API key</h2>
+  <label class="field">Website name <input id="kName" maxlength="32" autocomplete="off" placeholder="mysite"></label>
+  <p id="kErr" class="error" hidden></p>
+  <div class="dlg-btns"><button id="kSave" class="btn primary" type="button">Create</button><button id="kCancel" class="btn" type="button">Cancel</button></div></dialog>
+
+<dialog id="kShowDlg"><h2 id="kShowTitle">API key created</h2>
+  <p class="muted small">Copy the API secret now. It cannot be shown again (you can make a new one at any time).</p>
+  <label class="field">API key <span class="copyrow"><input id="kShowKey" readonly><button class="btn sm" type="button" data-copy="kShowKey">Copy</button></span></label>
+  <label class="field">API secret <span class="copyrow"><input id="kShowSecret" readonly><button class="btn sm" type="button" data-copy="kShowSecret">Copy</button></span></label>
+  <p class="muted small">The other website sends them as the headers <code>X-API-Key</code> and <code>X-API-Secret</code>.</p>
+  <div class="dlg-btns"><button id="kShowClose" class="btn primary" type="button">I copied it</button></div></dialog>
 
 <dialog id="expDlg"><h2>បន្តសេវា · Update expiry date</h2>
   <p class="muted" id="expInfo"></p>
