@@ -1,6 +1,7 @@
 """API for OTHER websites: they already have the customer data and only ask this app to send Telegram messages.
 
-    POST /api/v1/messages        {"messages":[{"to":"@username","text":"...","ref":"your-id"}]}   -> 202 {job_id, ...}
+    POST /api/v1/messages        plain text:  {"messages":[{"to":"@username","text":"...","ref":"your-id"}]}   -> 202 {job_id, ...}
+                                 like the Dashboard (table image + message): {"clients":[{"userid":"@username","units":[{"plate":..,"imei":..,"expiry_date":"2027-01-08","user":"WL112"}]}]}
     GET  /api/v1/messages/<id>   progress and the result of every message
 
 Every request needs the two headers  X-API-Key: pk_...  and  X-API-Secret: sk_...  Admins make them in the Users tab (API keys);
@@ -11,7 +12,7 @@ import hmac
 import re
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
@@ -24,7 +25,10 @@ bp = Blueprint("api", __name__, url_prefix="/api/v1")
 TO_RE = re.compile(r"^(@?[A-Za-z0-9_]{3,32}|\d{5,15})$")
 REF_RE = re.compile(r"^[\w.:@ -]{1,64}$")
 IDEM_RE = re.compile(r"^[A-Za-z0-9_.:-]{8,64}$")
+IMEI_RE = re.compile(r"^[0-9A-Za-z-]{1,32}$")
+PHONE_RE = re.compile(r"^[0-9+ -]{3,32}$")
 MAX_TEXT, MAX_BODY = 4000, 256 * 1024          # Telegram allows 4096 characters
+MAX_TEMPLATE, MAX_UNITS_PER_CLIENT, MAX_UNITS = 2000, 200, 400
 _used, _used_lock = {}, threading.Lock()   # (key name, date) -> messages accepted today
 _touched = {}                                # key id -> last time `last_used` was written (at most once a minute)
 
@@ -86,11 +90,62 @@ def authenticate():
     return found
 
 
+def parse_clients(body):
+    """Dashboard-style messages: one message per client = table image of their units + the message text."""
+    clients = body.get("clients")
+    if not isinstance(clients, list) or not clients:
+        return None, 'Send JSON like {"clients":[{"userid":"@username","units":[{"plate":"...","imei":"...","expiry_date":"2027-01-08"}]}]}.'
+    if len(clients) > API_MAX_BATCH:
+        return None, f"At most {API_MAX_BATCH} clients per request."
+    template, phone = body.get("template"), body.get("phone")
+    if template is not None and not (isinstance(template, str) and template.strip() and len(template) <= MAX_TEMPLATE):
+        return None, f"'template' must be 1-{MAX_TEMPLATE} characters. It may use {{user}} {{count}} {{expiry_date}} {{phone}}."
+    if phone is not None and not (isinstance(phone, str) and PHONE_RE.fullmatch(phone.strip())):
+        return None, "'phone' must be a phone number (digits, + and spaces)."
+    out, total = [], 0
+    for n, c in enumerate(clients, 1):
+        if not isinstance(c, dict):
+            return None, f"Client {n}: must be an object."
+        to, units, ref = c.get("userid", c.get("to")), c.get("units"), c.get("ref")
+        if not isinstance(to, str) or not TO_RE.fullmatch(to.strip()):
+            return None, f"Client {n}: 'userid' must be @username or a numeric Telegram ID."
+        if not isinstance(units, list) or not units or len(units) > MAX_UNITS_PER_CLIENT:
+            return None, f"Client {n}: 'units' must list 1-{MAX_UNITS_PER_CLIENT} units."
+        if ref is not None and not (isinstance(ref, str) and REF_RE.fullmatch(ref)):
+            return None, f"Client {n}: 'ref' must be up to 64 letters, numbers or . : @ _ -"
+        clean = []
+        for k, u in enumerate(units, 1):
+            if not isinstance(u, dict):
+                return None, f"Client {n}, unit {k}: must be an object."
+            plate, imei, exp = u.get("plate"), u.get("imei"), u.get("expiry_date")
+            name = u.get("user", u.get("name"))
+            if not isinstance(plate, str) or not 1 <= len(plate.strip()) <= 100:
+                return None, f"Client {n}, unit {k}: 'plate' must be 1-100 characters."
+            if not isinstance(imei, str) or not IMEI_RE.fullmatch(imei.strip()):
+                return None, f"Client {n}, unit {k}: 'imei' must be 1-32 letters, numbers or -."
+            try:
+                datetime.strptime(exp, "%Y-%m-%d")
+            except (TypeError, ValueError):
+                return None, f"Client {n}, unit {k}: 'expiry_date' must be a date like 2027-01-08."
+            if name is not None and not (isinstance(name, str) and len(name.strip()) <= 64):
+                return None, f"Client {n}, unit {k}: 'user' must be up to 64 characters."
+            clean.append(dict(user=to.strip(), name=(name or "").strip(), plate=plate.strip(), imei=imei.strip(), expiry=exp, state="", id=None))
+        total += len(clean)
+        if total > MAX_UNITS:
+            return None, f"At most {MAX_UNITS} units per request."
+        out.append(dict(to=to.strip(), units=clean, template=template, phone=phone.strip() if phone else None, ref=ref))
+    return out, None
+
+
 def parse_messages(body):
     """(clean list, None) or (None, error text)."""
+    if isinstance(body, dict) and "clients" in body:
+        if "messages" in body:
+            return None, "Send either 'messages' or 'clients', not both."
+        return parse_clients(body)
     msgs = body.get("messages") if isinstance(body, dict) else None
     if not isinstance(msgs, list) or not msgs:
-        return None, 'Send JSON like {"messages":[{"to":"@username","text":"..."}]}.'
+        return None, 'Send JSON like {"messages":[{"to":"@username","text":"..."}]} or {"clients":[...]}.'
     if len(msgs) > API_MAX_BATCH:
         return None, f"At most {API_MAX_BATCH} messages per request."
     out = []

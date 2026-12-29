@@ -71,6 +71,21 @@ curl -X POST https://YOUR-APP/api/v1/messages \
 - Answer `202 {"job_id": "...", "status_url": "/api/v1/messages/<job_id>"}`. Sending happens in the background.
 - `Idempotency-Key` (recommended): if your request is retried with the same key, nothing is sent twice.
 
+**Same message as the Dashboard (table image + Khmer message).** Send `clients` instead of `messages`, with the same columns as the Excel file. One client = one message listing all of their units:
+
+```
+curl -X POST https://YOUR-APP/api/v1/messages \
+  -H "X-API-Key: pk_xxxxxxxx" -H "X-API-Secret: sk_xxxxxxxx" -H "Content-Type: application/json" \
+  -d '{"clients":[{"userid":"@username","ref":"cust-77","units":[
+        {"plate":"ភ្នំពេញ 2A-1234","imei":"862012345678901","expiry_date":"2027-01-08","user":"WL112"},
+        {"plate":"សៀមរាប 1C-4321","imei":"862012345678902","expiry_date":"2027-02-09"}]}]}'
+```
+
+- `userid`: `@username` or numeric Telegram ID. Per unit: `plate`, `imei`, `expiry_date` (`YYYY-MM-DD`) are required; `user` (the Name, e.g. WL112) is optional and adds a Name column to the image.
+- Optional at the top level: `template` (your own message text, may use `{user} {count} {expiry_date} {phone}`; default is the Dashboard's Khmer message) and `phone` (contact number in the message; default `CONTACT_PHONE`).
+- Up to `API_MAX_BATCH` clients and 400 units per request, 200 units per client. One client counts as one message for the daily limit. These rows are only used to build the message: they are **not** added to the client list and do not change any "Sent" mark. If the table image cannot be made (for example `DISABLE_IMAGE=1`) a text list is sent instead.
+- `type`, `user_type`, `status`, `sent_at` and `note` from the Excel file are not needed here.
+
 **3. Check the result:** `GET /api/v1/messages/<job_id>` with the same key gives `status` (`queued`, `running`, `done`) and, per message, `sent` / `failed` (with the reason) / `skipped`.
 
 Limits (settings): `API_MAX_BATCH` messages per request (default 20), `API_MAX_PER_DAY` per key per day (default 300), 5 jobs waiting at most. A job waits while the Dashboard is sending. Wrong keys lock the address for 5 minutes after 10 tries. Older keys from the `API_KEYS` setting (`python app.py apikey <name>`, sent as `Authorization: Bearer`) still work. Messages sent through the API are written in the console log, not in the Report tab. Jobs and daily counters are kept in memory (lost on restart). On Render Free the app sleeps after 15 minutes, so the first call can take a minute: use a long timeout and retry with the same `Idempotency-Key`.
