@@ -9,11 +9,12 @@
     dashboard.py    Dashboard pages and API (list, send, import, fill ID, update expiry)
     report.py       Report API (master, detail, changes, export)
     users.py        Users + permissions API
+    apikeys.py      API keys for other websites (Users tab)
     api.py          /api/v1 for other websites (send messages, API key)
 """
 
 
 def register(app):
-    from . import api, auth, dashboard, report, users
-    for m in (auth, dashboard, report, users, api):
+    from . import api, apikeys, auth, dashboard, report, users
+    for m in (auth, dashboard, report, users, apikeys, api):
         app.register_blueprint(m.bp)

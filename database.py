@@ -1,5 +1,6 @@
 """Database layer (SQLAlchemy 2.x). It stores ONLY two things:
    users     - admin login accounts
+   api_keys  - keys for other websites that send messages through /api/v1 (secret stored as a hash)
    send_log  - the Report (one row per client message attempt, with the day)
 SQLite by default (zero setup). MySQL/MariaDB/PostgreSQL via DATABASE_URL."""
 import calendar, os, re
@@ -21,6 +22,17 @@ users = Table(
     Column("created_at", String(19), default=""),
     Column("last_login", String(19), default=""),
     Column("permissions", String(400)),                         # "send,import,..." ; NULL = not set yet (old accounts)
+)
+api_keys = Table(
+    "api_keys", md,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("name", String(32), nullable=False, unique=True),     # which website it is for, e.g. mysite
+    Column("api_key", String(48), nullable=False, unique=True),  # public part, always visible to admins
+    Column("secret_hash", String(64), nullable=False),           # SHA-256 of the secret (the secret itself is shown once)
+    Column("is_active", Boolean, nullable=False, default=True),
+    Column("created_at", String(19), default=""),
+    Column("last_used", String(19), default=""),
+    Column("created_by", String(64), default=""),
 )
 send_log = Table(
     "send_log", md,
@@ -198,6 +210,47 @@ class UserStore:
     def delete(self, uid):
         with self.e.begin() as c:
             c.execute(delete(users).where(users.c.id == uid))
+
+
+class ApiKeyStore:
+    """API keys of other websites. Only the hash of the secret is stored."""
+    def __init__(self, engine):
+        self.e = engine
+
+    def _one(self, where):
+        with self.e.connect() as c:
+            r = c.execute(select(api_keys).where(where)).mappings().first()
+            return dict(r) if r else None
+
+    def get(self, kid):
+        return self._one(api_keys.c.id == kid)
+
+    def get_by_key(self, api_key):
+        return self._one(api_keys.c.api_key == api_key)
+
+    def get_by_name(self, name):
+        return self._one(api_keys.c.name == name)
+
+    def list(self):
+        with self.e.connect() as c:
+            return [dict(r) for r in c.execute(select(api_keys).order_by(api_keys.c.id)).mappings()]
+
+    def create(self, name, api_key, secret_hash, by=""):
+        with self.e.begin() as c:
+            return c.execute(insert(api_keys).values(name=name, api_key=api_key, secret_hash=secret_hash, is_active=True,
+                                                     created_at=_stamp(), last_used="", created_by=by[:64])).inserted_primary_key[0]
+
+    def _set(self, kid, **vals):
+        with self.e.begin() as c:
+            c.execute(update(api_keys).where(api_keys.c.id == kid).values(**vals))
+
+    def set_secret(self, kid, secret_hash): self._set(kid, secret_hash=secret_hash)
+    def set_active(self, kid, active): self._set(kid, is_active=bool(active))
+    def touch(self, kid): self._set(kid, last_used=_stamp())
+
+    def delete(self, kid):
+        with self.e.begin() as c:
+            c.execute(delete(api_keys).where(api_keys.c.id == kid))
 
 
 class FileStore:

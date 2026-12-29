@@ -5,7 +5,7 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from database import FileStore, History, UserStore, data_dir, database_url, make_engine
+from database import ApiKeyStore, FileStore, History, UserStore, data_dir, database_url, make_engine
 from excel_manager import ExcelManager
 from security import Throttle
 from telegram_bot import LogBuffer, TelegramBot
@@ -16,6 +16,7 @@ from .permissions import DEFAULT_PERMS, PERMS, is_main_admin, perms_of
 DB_URL = database_url(BASE)
 engine = make_engine(DB_URL)                  # creates the tables on first start
 accounts = UserStore(engine)                  # admin login users  (database)
+api_keys = ApiKeyStore(engine)               # API keys of other websites (database)
 history = History(engine)                     # report             (database)
 try:
     history.purge(today_local())               # keep only the last 3 months (rolling), also after a restart
